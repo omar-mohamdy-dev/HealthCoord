@@ -1,0 +1,682 @@
+// HealthCoord Prisma Schema
+// PostgreSQL + Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  CLINIC_USER
+  VENDOR_USER
+  PATIENT
+}
+
+enum UserStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum OrderStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_INSURANCE
+  INSURANCE_APPROVED
+  INSURANCE_DENIED
+  ASSIGNED_TO_VENDOR
+  VENDOR_ACCEPTED
+  VENDOR_REJECTED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  ON_HOLD
+}
+
+enum InsuranceStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  DENIED
+  REQUIRES_ADDITIONAL_INFO
+  EXPIRED
+}
+
+enum DocumentType {
+  PRESCRIPTION
+  INSURANCE_CARD
+  PRIOR_AUTH
+  DELIVERY_CONFIRMATION
+  INVOICE
+  LAB_RESULT
+  CLINICAL_NOTE
+  OTHER
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+enum NotificationType {
+  ORDER_STATUS_CHANGE
+  MESSAGE_RECEIVED
+  INSURANCE_UPDATE
+  DOCUMENT_UPLOADED
+  ACCOUNT_APPROVED
+  DELIVERY_UPDATE
+  INVOICE_GENERATED
+  SYSTEM_ALERT
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+  DISPUTED
+}
+
+enum ShipmentStatus {
+  PENDING
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  EXCEPTION
+  RETURNED
+}
+
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportRequestPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+// ─────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────
+
+model User {
+  id                String     @id @default(uuid())
+  email             String     @unique
+  passwordHash      String     @map("password_hash")
+  role              UserRole
+  status            UserStatus @default(PENDING_APPROVAL)
+  firstName         String     @map("first_name")
+  lastName          String     @map("last_name")
+  phone             String?
+  avatarUrl         String?    @map("avatar_url")
+  timezone          String     @default("UTC")
+  twoFactorEnabled  Boolean    @default(false) @map("two_factor_enabled")
+  twoFactorSecret   String?    @map("two_factor_secret")
+  lastLoginAt       DateTime?  @map("last_login_at")
+  loginAttempts     Int        @default(0) @map("login_attempts")
+  lockedUntil       DateTime?  @map("locked_until")
+  emailVerified     Boolean    @default(false) @map("email_verified")
+  emailVerifyToken  String?    @map("email_verify_token")
+  passwordResetToken String?   @map("password_reset_token")
+  passwordResetExpires DateTime? @map("password_reset_expires")
+  refreshTokenHash  String?    @map("refresh_token_hash")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  clinicUser        ClinicUser?
+  vendorUser        VendorUser?
+  patientProfile    Patient?
+  sentMessages      Message[]          @relation("SentMessages")
+  receivedMessages  MessageRecipient[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  documents         Document[]         @relation("UploadedDocuments")
+  supportRequests   SupportRequest[]   @relation("SupportRequests")
+  assignedSupport   SupportRequest[]   @relation("AssignedSupport")
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────
+// CLINIC
+// ─────────────────────────────────────────────
+
+model Clinic {
+  id              String   @id @default(uuid())
+  name            String
+  npi             String?  @unique
+  taxId           String?  @map("tax_id")
+  address         String
+  city            String
+  state           String
+  zipCode         String   @map("zip_code")
+  phone           String
+  fax             String?
+  email           String
+  website         String?
+  logoUrl         String?  @map("logo_url")
+  isActive        Boolean  @default(true) @map("is_active")
+  isMultiLocation Boolean  @default(false) @map("is_multi_location")
+  parentClinicId  String?  @map("parent_clinic_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  parentClinic    Clinic?       @relation("ClinicLocations", fields: [parentClinicId], references: [id])
+  locations       Clinic[]      @relation("ClinicLocations")
+  users           ClinicUser[]
+  orders          Order[]
+  patients        Patient[]
+
+  @@map("clinics")
+}
+
+model ClinicUser {
+  id         String   @id @default(uuid())
+  userId     String   @unique @map("user_id")
+  clinicId   String   @map("clinic_id")
+  title      String?
+  department String?
+  isAdmin    Boolean  @default(false) @map("is_admin")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
+  @@map("clinic_users")
+}
+
+// ─────────────────────────────────────────────
+// VENDOR
+// ─────────────────────────────────────────────
+
+model Vendor {
+  id              String   @id @default(uuid())
+  name            String
+  npi             String?  @unique
+  taxId           String?  @map("tax_id")
+  address         String
+  city            String
+  state           String
+  zipCode         String   @map("zip_code")
+  phone           String
+  email           String
+  website         String?
+  logoUrl         String?  @map("logo_url")
+  isActive        Boolean  @default(true) @map("is_active")
+  licenseNumber   String?  @map("license_number")
+  serviceAreas    String[] @map("service_areas")
+  specialties     String[]
+  averageRating   Float    @default(0) @map("average_rating")
+  totalOrders     Int      @default(0) @map("total_orders")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  users      VendorUser[]
+  orders     Order[]
+  inventory  InventoryItem[]
+  invoices   Invoice[]
+
+  @@map("vendors")
+}
+
+model VendorUser {
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
+  vendorId  String   @map("vendor_id")
+  title     String?
+  isAdmin   Boolean  @default(false) @map("is_admin")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@map("vendor_users")
+}
+
+// ─────────────────────────────────────────────
+// PATIENT
+// ─────────────────────────────────────────────
+
+model Patient {
+  id               String    @id @default(uuid())
+  userId           String?   @unique @map("user_id")
+  clinicId         String    @map("clinic_id")
+  firstName        String    @map("first_name")
+  lastName         String    @map("last_name")
+  dateOfBirth      DateTime  @map("date_of_birth")
+  gender           String?
+  phone            String?
+  email            String?
+  address          String?
+  city             String?
+  state            String?
+  zipCode          String?   @map("zip_code")
+  mrn              String?   @unique // Medical Record Number
+  emergencyContact Json?     @map("emergency_contact")
+  isActive         Boolean   @default(true) @map("is_active")
+  notes            String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  user             User?              @relation(fields: [userId], references: [id])
+  clinic           Clinic             @relation(fields: [clinicId], references: [id])
+  orders           Order[]
+  insuranceRecords InsuranceRecord[]
+  documents        Document[]
+  appointments     Appointment[]
+
+  @@map("patients")
+}
+
+// ─────────────────────────────────────────────
+// ORDER
+// ─────────────────────────────────────────────
+
+model Order {
+  id                  String      @id @default(uuid())
+  orderNumber         String      @unique @map("order_number")
+  status              OrderStatus @default(DRAFT)
+  clinicId            String      @map("clinic_id")
+  vendorId            String?     @map("vendor_id")
+  patientId           String      @map("patient_id")
+  createdByUserId     String      @map("created_by_user_id")
+  assignedToUserId    String?     @map("assigned_to_user_id")
+
+  // Equipment Details
+  equipmentType       String      @map("equipment_type")
+  equipmentDescription String     @map("equipment_description")
+  hcpcsCodes          String[]    @map("hcpcs_codes")
+  quantity            Int         @default(1)
+  isRental            Boolean     @default(false) @map("is_rental")
+  rentalDurationDays  Int?        @map("rental_duration_days")
+
+  // Clinical Info
+  diagnosisCodes      String[]    @map("diagnosis_codes")
+  clinicalNotes       String?     @map("clinical_notes")
+  urgency             String      @default("ROUTINE")
+  prescribingPhysician String?   @map("prescribing_physician")
+  prescribingNPI      String?    @map("prescribing_npi")
+
+  // Delivery
+  deliveryAddress     String?     @map("delivery_address")
+  deliveryCity        String?     @map("delivery_city")
+  deliveryState       String?     @map("delivery_state")
+  deliveryZip         String?     @map("delivery_zip")
+  deliveryNotes       String?     @map("delivery_notes")
+  scheduledDelivery   DateTime?   @map("scheduled_delivery")
+  deliveredAt         DateTime?   @map("delivered_at")
+
+  // Tracking
+  trackingNumber      String?     @map("tracking_number")
+  carrierName         String?     @map("carrier_name")
+
+  // Financial
+  estimatedCost       Float?      @map("estimated_cost")
+  actualCost          Float?      @map("actual_cost")
+  insuranceCoveredAmt Float?      @map("insurance_covered_amt")
+  patientResponsibility Float?    @map("patient_responsibility")
+
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  clinic           Clinic             @relation(fields: [clinicId], references: [id])
+  vendor           Vendor?            @relation(fields: [vendorId], references: [id])
+  patient          Patient            @relation(fields: [patientId], references: [id])
+  statusHistory    OrderStatusHistory[]
+  insuranceRecords InsuranceRecord[]
+  documents        Document[]
+  messages         Message[]
+  invoice          Invoice?
+  shipment         Shipment?
+
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id          String      @id @default(uuid())
+  orderId     String      @map("order_id")
+  status      OrderStatus
+  changedById String      @map("changed_by_id")
+  notes       String?
+  metadata    Json?
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_status_history")
+}
+
+// ─────────────────────────────────────────────
+// INSURANCE
+// ─────────────────────────────────────────────
+
+model InsuranceRecord {
+  id                    String          @id @default(uuid())
+  patientId             String          @map("patient_id")
+  orderId               String?         @map("order_id")
+
+  // Primary Insurance
+  primaryPayerName      String          @map("primary_payer_name")
+  primaryPayerId        String          @map("primary_payer_id")
+  primaryPolicyNumber   String          @map("primary_policy_number")
+  primaryGroupNumber    String?         @map("primary_group_number")
+  primaryMemberId       String          @map("primary_member_id")
+  primaryHolderName     String          @map("primary_holder_name")
+  primaryHolderDOB      DateTime?       @map("primary_holder_dob")
+  primaryEffectiveDate  DateTime?       @map("primary_effective_date")
+  primaryTerminationDate DateTime?      @map("primary_termination_date")
+
+  // Secondary Insurance
+  secondaryPayerName    String?         @map("secondary_payer_name")
+  secondaryPolicyNumber String?         @map("secondary_policy_number")
+  secondaryMemberId     String?         @map("secondary_member_id")
+
+  // Verification
+  status                InsuranceStatus @default(PENDING)
+  verifiedAt            DateTime?       @map("verified_at")
+  verifiedById          String?         @map("verified_by_id")
+
+  // Coverage Details
+  deductible            Float?
+  deductibleMet         Float?          @map("deductible_met")
+  outOfPocketMax        Float?          @map("out_of_pocket_max")
+  outOfPocketMet        Float?          @map("out_of_pocket_met")
+  copay                 Float?
+  coinsurance           Float?
+  coverageNotes         String?         @map("coverage_notes")
+
+  // Prior Authorization
+  priorAuthRequired     Boolean         @default(false) @map("prior_auth_required")
+  priorAuthNumber       String?         @map("prior_auth_number")
+  priorAuthStatus       String?         @map("prior_auth_status")
+  priorAuthExpires      DateTime?       @map("prior_auth_expires")
+
+  denialReason          String?         @map("denial_reason")
+  appealDeadline        DateTime?       @map("appeal_deadline")
+
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  patient Patient  @relation(fields: [patientId], references: [id])
+  order   Order?   @relation(fields: [orderId], references: [id])
+
+  @@map("insurance_records")
+}
+
+// ─────────────────────────────────────────────
+// DOCUMENT
+// ─────────────────────────────────────────────
+
+model Document {
+  id             String       @id @default(uuid())
+  fileName       String       @map("file_name")
+  originalName   String       @map("original_name")
+  fileSize       Int          @map("file_size")
+  mimeType       String       @map("mime_type")
+  s3Key          String       @map("s3_key")
+  s3Bucket       String       @map("s3_bucket")
+  documentType   DocumentType @map("document_type")
+  title          String?
+  description    String?
+  tags           String[]
+  isEncrypted    Boolean      @default(true) @map("is_encrypted")
+  uploadedById   String       @map("uploaded_by_id")
+  patientId      String?      @map("patient_id")
+  orderId        String?      @map("order_id")
+  expiresAt      DateTime?    @map("expires_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  uploadedBy User     @relation("UploadedDocuments", fields: [uploadedById], references: [id])
+  patient    Patient? @relation(fields: [patientId], references: [id])
+  order      Order?   @relation(fields: [orderId], references: [id])
+
+  @@map("documents")
+}
+
+// ─────────────────────────────────────────────
+// MESSAGING
+// ─────────────────────────────────────────────
+
+model Message {
+  id          String        @id @default(uuid())
+  threadId    String        @map("thread_id")
+  senderId    String        @map("sender_id")
+  orderId     String?       @map("order_id")
+  content     String
+  isEncrypted Boolean       @default(true) @map("is_encrypted")
+  attachments Json?
+  createdAt   DateTime      @default(now()) @map("created_at")
+  editedAt    DateTime?     @map("edited_at")
+
+  sender     User               @relation("SentMessages", fields: [senderId], references: [id])
+  order      Order?             @relation(fields: [orderId], references: [id])
+  recipients MessageRecipient[]
+
+  @@map("messages")
+}
+
+model MessageRecipient {
+  id          String        @id @default(uuid())
+  messageId   String        @map("message_id")
+  recipientId String        @map("recipient_id")
+  status      MessageStatus @default(SENT)
+  readAt      DateTime?     @map("read_at")
+
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  recipient User    @relation(fields: [recipientId], references: [id])
+
+  @@unique([messageId, recipientId])
+  @@map("message_recipients")
+}
+
+// ─────────────────────────────────────────────
+// NOTIFICATIONS
+// ─────────────────────────────────────────────
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String           @map("user_id")
+  type        NotificationType
+  title       String
+  body        String
+  actionUrl   String?          @map("action_url")
+  metadata    Json?
+  isRead      Boolean          @default(false) @map("is_read")
+  readAt      DateTime?        @map("read_at")
+  emailSent   Boolean          @default(false) @map("email_sent")
+  smsSent     Boolean          @default(false) @map("sms_sent")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+// ─────────────────────────────────────────────
+// AUDIT LOG
+// ─────────────────────────────────────────────
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String?  @map("user_id")
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  oldValues    Json?    @map("old_values")
+  newValues    Json?    @map("new_values")
+  metadata     Json?
+  severity     String   @default("INFO")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────
+// INVOICE
+// ─────────────────────────────────────────────
+
+model Invoice {
+  id            String        @id @default(uuid())
+  invoiceNumber String        @unique @map("invoice_number")
+  orderId       String        @unique @map("order_id")
+  vendorId      String        @map("vendor_id")
+  status        InvoiceStatus @default(DRAFT)
+
+  subtotal      Float
+  taxRate       Float         @default(0) @map("tax_rate")
+  taxAmount     Float         @default(0) @map("tax_amount")
+  discountAmount Float        @default(0) @map("discount_amount")
+  totalAmount   Float         @map("total_amount")
+
+  insurancePaid Float         @default(0) @map("insurance_paid")
+  patientPaid   Float         @default(0) @map("patient_paid")
+  balanceDue    Float         @map("balance_due")
+
+  lineItems     Json          @map("line_items")
+  notes         String?
+
+  issuedAt      DateTime?     @map("issued_at")
+  dueDate       DateTime?     @map("due_date")
+  paidAt        DateTime?     @map("paid_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  order  Order  @relation(fields: [orderId], references: [id])
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@map("invoices")
+}
+
+// ─────────────────────────────────────────────
+// INVENTORY
+// ─────────────────────────────────────────────
+
+model InventoryItem {
+  id              String   @id @default(uuid())
+  vendorId        String   @map("vendor_id")
+  name            String
+  description     String?
+  hcpcsCode       String?  @map("hcpcs_code")
+  sku             String?
+  category        String
+  manufacturer    String?
+  model           String?
+  quantityOnHand  Int      @default(0) @map("quantity_on_hand")
+  quantityReserved Int     @default(0) @map("quantity_reserved")
+  reorderPoint    Int      @default(5) @map("reorder_point")
+  unitCost        Float    @map("unit_cost")
+  retailPrice     Float    @map("retail_price")
+  isActive        Boolean  @default(true) @map("is_active")
+  imageUrl        String?  @map("image_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@map("inventory_items")
+}
+
+// ─────────────────────────────────────────────
+// APPOINTMENT
+// ─────────────────────────────────────────────
+
+model Appointment {
+  id          String   @id @default(uuid())
+  patientId   String   @map("patient_id")
+  title       String
+  description String?
+  scheduledAt DateTime @map("scheduled_at")
+  duration    Int      @default(30)
+  location    String?
+  isVirtual   Boolean  @default(false) @map("is_virtual")
+  meetingUrl  String?  @map("meeting_url")
+  status      String   @default("SCHEDULED")
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@map("appointments")
+}
+
+// ─────────────────────────────────────────────
+// SHIPMENT
+// ─────────────────────────────────────────────
+
+model Shipment {
+  id                String         @id @default(uuid())
+  orderId           String         @unique @map("order_id")
+  carrier           String?
+  trackingNumber    String?        @map("tracking_number")
+  status            ShipmentStatus @default(PENDING)
+  estimatedDelivery DateTime?      @map("estimated_delivery")
+  deliveredAt       DateTime?      @map("delivered_at")
+  labelUrl          String?        @map("label_url")
+  weight            Float?
+  dimensions        String?
+  events            Json           @default("[]")   // array of {timestamp, location, description, status}
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([trackingNumber])
+  @@map("shipments")
+}
+
+// ─────────────────────────────────────────────
+// SUPPORT REQUEST
+// ─────────────────────────────────────────────
+
+model SupportRequest {
+  id             String                 @id @default(uuid())
+  userId         String                 @map("user_id")
+  subject        String
+  body           String
+  status         SupportRequestStatus   @default(OPEN)
+  priority       SupportRequestPriority @default(NORMAL)
+  category       String?
+  assignedToId   String?                @map("assigned_to_id")
+  resolvedAt     DateTime?              @map("resolved_at")
+  resolutionNote String?                @map("resolution_note")
+  attachments    Json                   @default("[]")
+  metadata       Json?
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  user       User  @relation("SupportRequests", fields: [userId], references: [id])
+  assignedTo User? @relation("AssignedSupport", fields: [assignedToId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("support_requests")
+}

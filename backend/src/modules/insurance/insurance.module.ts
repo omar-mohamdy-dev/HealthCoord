@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { InsuranceController } from './insurance.controller';
+import { InsuranceService } from './insurance.service';
+import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+
+@Module({
+  imports: [AuditModule, NotificationsModule],
+  controllers: [InsuranceController],
+  providers: [InsuranceService],
+  exports: [InsuranceService],
+})
+export class InsuranceModule {}
