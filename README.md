@@ -4,6 +4,8 @@
 
 ### Enterprise Healthcare Coordination Platform
 
+> Designed for real-world healthcare coordination, scalability, and secure data handling.
+
 A full-stack, HIPAA-aligned SaaS platform built to streamline Durable Medical Equipment (DME) order management, insurance verification, and care coordination between clinics, vendors, and patients.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -17,9 +19,27 @@ A full-stack, HIPAA-aligned SaaS platform built to streamline Durable Medical Eq
 
 ---
 
+## 🌐 Live Demo
+
+🔗 https://health-coord.vercel.app  
+
+> Backend deployment in progress — API features may be limited.
+
+---
+
 ## Overview
 
 HealthCoord is a production-grade healthcare coordination platform that digitizes the end-to-end DME order lifecycle — from physician prescription to doorstep delivery. The platform serves three distinct user roles (Clinics, Vendors, Patients) under a unified RBAC system, with real-time order tracking, insurance verification workflows, encrypted document management, and HIPAA-aligned security throughout.
+
+---
+
+## 🧠 Engineering Highlights
+
+- Modular backend architecture using NestJS modules
+- Type-safe development with TypeScript and Prisma ORM
+- RBAC-based authorization enforced at API level
+- Clean separation between frontend and backend layers
+- Designed for real-world healthcare workflows
 
 ---
 
@@ -203,7 +223,7 @@ healthcoord/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Omar-Mohamdy/HealthCoord.git
+git clone https://github.com/omar-mohamdy-dev/HealthCoord.git
 cd HealthCoord
 ```
 
@@ -283,9 +303,24 @@ http://localhost:3001/api/docs
 
 ---
 
+## 🎯 Project Vision
+
+HealthCoord aims to evolve into a production-ready healthcare SaaS platform focused on scalability, real-time coordination, and enterprise-grade security.
+
+Future improvements:
+- Backend cloud deployment (AWS / Railway)
+- Real-time updates (WebSockets)
+- Advanced analytics and reporting
+- Production-level HIPAA compliance
+  
+---
+
 ## License
 
-MIT — Feel free to use this as a reference or starting point for your own projects.
+All rights reserved.
+
+This code is provided for viewing purposes only.  
+You may not copy, modify, or distribute this project without permission.
 
 ---
 
@@ -294,8 +329,4 @@ MIT — Feel free to use this as a reference or starting point for your own proj
 </div>
 
 ---
-## 🌐 Live Demo
 
-🔗 https://health-coord.vercel.app
-
-> Backend deployment in progress — API features may be limited.
