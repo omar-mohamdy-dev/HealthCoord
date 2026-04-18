@@ -292,3 +292,10 @@ MIT — Feel free to use this as a reference or starting point for your own proj
 <div align="center">
   Built with Next.js · NestJS · PostgreSQL · TypeScript
 </div>
+
+---
+## 🌐 Live Demo
+
+🔗 https://health-coord.vercel.app
+
+> Backend deployment in progress — API features may be limited.
